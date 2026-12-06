@@ -103,7 +103,7 @@ fun ExtractionCenterScreen(
                     EmptyStateView(
                         icon = Icons.Filled.Sync,
                         title = "No active extraction job",
-                        message = "Submit URLs in the Bulk URL Collector to launch a concurrent Python extraction job.",
+                        message = "Submit URLs in the Bulk URL Collector to launch a concurrent native Kotlin extraction job.",
                         actionLabel = "Go to Bulk Collector",
                         onAction = onOpenCollector
                     )

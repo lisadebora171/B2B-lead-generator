@@ -165,7 +165,7 @@ fun extractionStatusColors(status: String): Pair<Color, Color> {
     return when (status.uppercase()) {
         "SUCCESS", "COMPLETED" -> sem.success to sem.successContainer
         "PARTIAL", "PAUSED", "PENDING" -> sem.warning to sem.warningContainer
-        "RESTRICTED_SOURCE" -> cs.tertiary to cs.tertiaryContainer
+        "RESTRICTED_OR_UNAVAILABLE", "RESTRICTED_SOURCE" -> cs.tertiary to cs.tertiaryContainer
         "RUNNING", "PROCESSING" -> cs.primary to cs.primaryContainer
         "FAILED", "ERROR", "STOPPED" -> cs.error to cs.errorContainer
         else -> cs.onSurfaceVariant to cs.surfaceContainerHigh
@@ -193,6 +193,8 @@ fun sourceTypeLabel(sourceType: String): String = when (sourceType) {
     "ABOUT_PAGE" -> "About"
     "DIRECTORY" -> "Directory"
     "FACEBOOK_PAGE" -> "FB Page"
+    "FACEBOOK_PAGE_CUSTOM" -> "FB Page (Custom)"
+    "FACEBOOK_PAGE_NUMERIC" -> "FB Page (ID)"
     "FACEBOOK_PROFILE" -> "FB Profile"
     "LINKEDIN_COMPANY" -> "LinkedIn Co."
     "LINKEDIN_PROFILE" -> "LinkedIn Prof."
@@ -208,7 +210,7 @@ fun sourceTypeColors(sourceType: String): Pair<Color, Color> {
     val sem = LocalSemanticColors.current
     return when (sourceType) {
         "WEBSITE", "CONTACT_PAGE", "ABOUT_PAGE" -> cs.primary to cs.primaryContainer
-        "FACEBOOK_PAGE", "FACEBOOK_PROFILE" -> sem.info to sem.infoContainer
+        "FACEBOOK_PAGE", "FACEBOOK_PAGE_CUSTOM", "FACEBOOK_PAGE_NUMERIC", "FACEBOOK_PROFILE" -> sem.info to sem.infoContainer
         "LINKEDIN_COMPANY", "LINKEDIN_PROFILE" -> cs.tertiary to cs.tertiaryContainer
         "GOOGLE_MAPS", "GOOGLE_MAPS_SHORT" -> sem.success to sem.successContainer
         "DIRECTORY" -> sem.warning to sem.warningContainer

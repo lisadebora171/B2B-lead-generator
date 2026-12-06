@@ -4,9 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.B2BCollectorApp
 import com.example.data.ALL_TABLE_COLUMNS
 import com.example.data.AppDestination
-import com.example.data.AppPreferences
 import com.example.data.BusinessRecord
 import com.example.data.CleaningReport
 import com.example.data.CollectionWorker
@@ -15,7 +15,6 @@ import com.example.data.EmailValidationBundle
 import com.example.data.EngineSettings
 import com.example.data.ExtractionStatusBundle
 import com.example.data.HistoryBundle
-import com.example.data.PythonBridge
 import com.example.data.ThemeMode
 import com.example.data.UrlAnalysisResult
 import kotlinx.coroutines.Dispatchers
@@ -32,10 +31,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.ceil
 
 data class BusinessesUiState(
     val records: List<BusinessRecord> = emptyList(),
     val totalCount: Int = 0,
+    val page: Int = 0,
+    val pageSize: Int = 25,
     val search: String = "",
     val sourceFilter: String = "ALL",
     val statusFilter: String = "ALL",
@@ -49,7 +51,10 @@ data class BusinessesUiState(
     val selectedIds: Set<Int> = emptySet(),
     val visibleColumns: Set<String> = ALL_TABLE_COLUMNS.map { it.key }.toSet(),
     val isLoading: Boolean = false
-)
+) {
+    val totalPages: Int
+        get() = if (totalCount <= 0) 1 else ceil(totalCount.toDouble() / pageSize).toInt().coerceAtLeast(1)
+}
 
 data class ExportConfigState(
     val format: String = "XLSX",
@@ -63,8 +68,9 @@ data class ExportConfigState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
-    private val bridge = PythonBridge(appContext)
-    private val prefs = AppPreferences(appContext)
+    private val container = (application as B2BCollectorApp).container
+    private val repository = container.repository
+    private val prefs = container.preferences
 
     val settings: StateFlow<EngineSettings> = prefs.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EngineSettings())
@@ -73,9 +79,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val currentDestination: StateFlow<AppDestination> = _currentDestination.asStateFlow()
 
     private val _navStack = mutableListOf(AppDestination.DASHBOARD)
-
-    private val _engineReady = MutableStateFlow(false)
-    val engineReady: StateFlow<Boolean> = _engineReady.asStateFlow()
 
     private val _dashboard = MutableStateFlow(DashboardSummary())
     val dashboard: StateFlow<DashboardSummary> = _dashboard.asStateFlow()
@@ -128,7 +131,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _history = MutableStateFlow(HistoryBundle())
     val history: StateFlow<HistoryBundle> = _history.asStateFlow()
 
-    // Toast / Snackbar events
+    // Snackbar events
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
@@ -137,16 +140,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             runCatching {
-                bridge.ensureInitialized()
-                _engineReady.value = true
+                repository.recoverInterruptedJobs()
                 refreshDashboard()
                 refreshExtractionStatus()
-                // Resume polling if a background job was active
                 if (_extraction.value.queueState == "RUNNING") {
                     startPolling()
                 }
             }.onFailure { err ->
-                emitMessage("Engine init failed: ${err.message}")
+                emitMessage("Initialization error: ${err.message}")
             }
         }
     }
@@ -203,7 +204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- Dashboard ----
     fun refreshDashboard() {
         viewModelScope.launch {
-            runCatching { _dashboard.value = bridge.getDashboard() }
+            runCatching { _dashboard.value = repository.getDashboardSummary() }
         }
     }
 
@@ -216,6 +217,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _jobNameInput.value = name
     }
 
+    fun addSingleUrl(url: String) {
+        val cleaned = url.trim()
+        if (cleaned.isEmpty()) return
+        val existing = _rawUrlInput.value.trim()
+        _rawUrlInput.value = if (existing.isEmpty()) cleaned else "$existing\n$cleaned"
+        analyzePastedUrls(deduplicate = false)
+    }
+
     fun analyzePastedUrls(deduplicate: Boolean = false) {
         val text = _rawUrlInput.value
         if (text.isBlank()) {
@@ -226,7 +235,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isAnalyzingUrls.value = true
             runCatching {
-                val res = bridge.parseAndClassifyText(text, settings.value.maxUrls, deduplicate)
+                val res = repository.parseAndClassifyText(text, settings.value.maxUrls, deduplicate)
                 _urlAnalysis.value = res
                 _selectedPreviewIndices.value = emptySet()
                 if (res.truncated) {
@@ -246,13 +255,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val limit = settings.value.maxUrls
                 val res = if (isCsv) {
-                    bridge.parseAndClassifyCsv(content, limit, deduplicate = false)
+                    repository.parseAndClassifyCsv(content, limit, deduplicate = false)
                 } else {
-                    bridge.parseAndClassifyText(content, limit, deduplicate = false)
+                    repository.parseAndClassifyText(content, limit, deduplicate = false)
                 }
                 val existing = _urlAnalysis.value.items.map { it.rawUrl }
                 val merged = (existing + res.items.map { it.rawUrl }).take(limit)
-                val finalRes = bridge.analyzeUrls(merged, deduplicate = false)
+                val finalRes = repository.analyzeUrls(merged, deduplicate = false, truncated = res.truncated)
                 _urlAnalysis.value = finalRes
                 _rawUrlInput.value = merged.joinToString("\n")
                 _selectedPreviewIndices.value = emptySet()
@@ -269,7 +278,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            val res = bridge.analyzeUrls(items.map { it.rawUrl }, deduplicate = true)
+            val res = repository.analyzeUrls(items.map { it.rawUrl }, deduplicate = true)
             val removed = items.size - res.items.size
             _urlAnalysis.value = res
             _rawUrlInput.value = res.items.joinToString("\n") { it.normalizedUrl.ifBlank { it.rawUrl } }
@@ -284,7 +293,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val validOnly = items.filter { it.isValid }.map { it.normalizedUrl.ifBlank { it.rawUrl } }
             val removed = items.size - validOnly.size
-            val res = bridge.analyzeUrls(validOnly, deduplicate = false)
+            val res = repository.analyzeUrls(validOnly, deduplicate = false)
             _urlAnalysis.value = res
             _rawUrlInput.value = validOnly.joinToString("\n")
             _selectedPreviewIndices.value = emptySet()
@@ -314,7 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (sel.isEmpty() || items.isEmpty()) return
         viewModelScope.launch {
             val kept = items.filterIndexed { idx, _ -> idx !in sel }.map { it.rawUrl }
-            val res = bridge.analyzeUrls(kept, deduplicate = false)
+            val res = repository.analyzeUrls(kept, deduplicate = false)
             _urlAnalysis.value = res
             _rawUrlInput.value = kept.joinToString("\n")
             _selectedPreviewIndices.value = emptySet()
@@ -332,7 +341,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var current = _urlAnalysis.value
             if (current.items.isEmpty() && _rawUrlInput.value.isNotBlank()) {
-                current = bridge.parseAndClassifyText(_rawUrlInput.value, settings.value.maxUrls, deduplicate = true)
+                current = repository.parseAndClassifyText(_rawUrlInput.value, settings.value.maxUrls, deduplicate = true)
                 _urlAnalysis.value = current
             }
             val validUnique = current.items.filter { it.isValid && !it.isDuplicate }
@@ -344,7 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Bulk Job (${validUnique.size} URLs)"
             }
             runCatching {
-                val jobId = bridge.createCollectionJob(name, validUnique, settings.value.concurrency)
+                val jobId = repository.createJobWithUrls(name, validUnique, settings.value.concurrency)
                 if (jobId > 0) {
                     CollectionWorker.enqueue(appContext, jobId)
                     refreshExtractionStatus()
@@ -360,7 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshExtractionStatus() {
         viewModelScope.launch {
             runCatching {
-                val bundle = bridge.getExtractionStatus()
+                val bundle = repository.getExtractionStatus()
                 _extraction.value = bundle
                 if (bundle.queueState != "RUNNING") {
                     pollingJob?.cancel()
@@ -375,7 +384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         pollingJob = viewModelScope.launch {
             while (isActive) {
                 runCatching {
-                    val bundle = bridge.getExtractionStatus()
+                    val bundle = repository.getExtractionStatus()
                     _extraction.value = bundle
                     if (bundle.queueState in listOf("COMPLETED", "STOPPED", "PAUSED", "IDLE")) {
                         refreshDashboard()
@@ -383,7 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         return@launch
                     }
                 }
-                delay(1200L)
+                delay(1000L)
             }
         }
     }
@@ -391,7 +400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun pauseExtraction() {
         val jobId = _extraction.value.job?.id ?: -1
         viewModelScope.launch {
-            bridge.setQueueState("PAUSED", jobId)
+            repository.setQueueState("PAUSED", jobId)
             refreshExtractionStatus()
             emitMessage("Extraction paused. Pending URLs remain safely queued.")
         }
@@ -404,7 +413,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            bridge.setQueueState("RUNNING", job.id)
+            repository.setQueueState("RUNNING", job.id)
             CollectionWorker.enqueue(appContext, job.id)
             refreshExtractionStatus()
             startPolling()
@@ -415,7 +424,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopExtraction() {
         val jobId = _extraction.value.job?.id ?: -1
         viewModelScope.launch {
-            bridge.setQueueState("STOPPED", jobId)
+            repository.setQueueState("STOPPED", jobId)
             CollectionWorker.cancel(appContext)
             refreshExtractionStatus()
             refreshDashboard()
@@ -426,7 +435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun retryFailedUrls() {
         val job = _extraction.value.job ?: return
         viewModelScope.launch {
-            val count = bridge.retryFailedForJob(job.id)
+            val count = repository.retryFailedUrls(job.id)
             if (count > 0) {
                 CollectionWorker.enqueue(appContext, job.id)
                 refreshExtractionStatus()
@@ -442,20 +451,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val jobId = _extraction.value.job?.id ?: -1
         viewModelScope.launch {
             CollectionWorker.cancel(appContext)
-            val removed = bridge.clearQueue(jobId)
+            val removed = repository.clearPendingQueue(jobId)
             refreshExtractionStatus()
             refreshDashboard()
             emitMessage("Cleared $removed pending URL(s) from queue.")
         }
     }
 
-    // ---- Collected Businesses Table ----
+    // ---- Collected Businesses Table (with Pagination) ----
     fun refreshBusinesses() {
         viewModelScope.launch {
             val st = _businesses.value
             _businesses.value = st.copy(isLoading = true)
             runCatching {
-                val (records, total, facets) = bridge.getBusinesses(
+                val (records, total) = repository.queryBusinesses(
                     search = st.search,
                     sourceFilter = st.sourceFilter,
                     statusFilter = st.statusFilter,
@@ -463,11 +472,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     countryFilter = st.countryFilter,
                     industryFilter = st.industryFilter,
                     sortBy = st.sortBy,
-                    sortDir = st.sortDir
+                    sortDir = st.sortDir,
+                    limit = st.pageSize,
+                    offset = st.page * st.pageSize
                 )
+                val facets = repository.getFilterFacets()
+                val maxPage = if (total <= 0) 0 else ((total - 1) / st.pageSize)
+                val clampedPage = st.page.coerceIn(0, maxPage)
                 _businesses.value = _businesses.value.copy(
                     records = records,
                     totalCount = total,
+                    page = clampedPage,
                     countries = facets.first,
                     industries = facets.second,
                     isLoading = false
@@ -478,8 +493,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun nextBusinessesPage() {
+        val cur = _businesses.value
+        if (cur.page + 1 < cur.totalPages) {
+            _businesses.value = cur.copy(page = cur.page + 1)
+            refreshBusinesses()
+        }
+    }
+
+    fun prevBusinessesPage() {
+        val cur = _businesses.value
+        if (cur.page > 0) {
+            _businesses.value = cur.copy(page = cur.page - 1)
+            refreshBusinesses()
+        }
+    }
+
     fun updateBusinessSearch(q: String) {
-        _businesses.value = _businesses.value.copy(search = q)
+        _businesses.value = _businesses.value.copy(search = q, page = 0)
         refreshBusinesses()
     }
 
@@ -491,7 +522,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _businesses.value = _businesses.value.copy(
             sourceFilter = source,
             statusFilter = status,
-            emailStatusFilter = emailStatus
+            emailStatusFilter = emailStatus,
+            page = 0
         )
         refreshBusinesses()
     }
@@ -499,7 +531,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleSortColumn(colKey: String) {
         val cur = _businesses.value
         val nextDir = if (cur.sortBy == colKey && cur.sortDir == "ASC") "DESC" else "ASC"
-        _businesses.value = cur.copy(sortBy = colKey, sortDir = nextDir)
+        _businesses.value = cur.copy(sortBy = colKey, sortDir = nextDir, page = 0)
         refreshBusinesses()
     }
 
@@ -512,8 +544,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSelectAllBusinesses() {
         val cur = _businesses.value
-        val allIds = cur.records.map { it.id }.toSet()
-        val next = if (cur.selectedIds.size == allIds.size && allIds.isNotEmpty()) emptySet() else allIds
+        val pageIds = cur.records.map { it.id }.toSet()
+        val allOnPageSelected = pageIds.isNotEmpty() && pageIds.all { it in cur.selectedIds }
+        val next = if (allOnPageSelected) cur.selectedIds - pageIds else cur.selectedIds + pageIds
         _businesses.value = cur.copy(selectedIds = next)
     }
 
@@ -528,7 +561,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveEditedBusiness(id: Int, fields: Map<String, String>) {
         viewModelScope.launch {
             runCatching {
-                bridge.updateBusiness(id, fields)
+                repository.updateBusiness(id, fields)
                 refreshBusinesses()
                 refreshDashboard()
                 emitMessage("Record updated.")
@@ -541,8 +574,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (ids.isEmpty()) return
         viewModelScope.launch {
             runCatching {
-                val count = bridge.deleteBusinesses(ids)
-                _businesses.value = _businesses.value.copy(selectedIds = emptySet())
+                val count = repository.deleteBusinesses(ids)
+                _businesses.value = _businesses.value.copy(selectedIds = emptySet(), page = 0)
                 refreshBusinesses()
                 refreshDashboard()
                 emitMessage("Deleted $count business record(s).")
@@ -553,7 +586,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSingleBusiness(id: Int) {
         viewModelScope.launch {
             runCatching {
-                bridge.deleteBusinesses(listOf(id))
+                repository.deleteBusinesses(listOf(id))
                 _businesses.value = _businesses.value.copy(selectedIds = _businesses.value.selectedIds - id)
                 refreshBusinesses()
                 refreshDashboard()
@@ -571,7 +604,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshEmails() {
         viewModelScope.launch {
             runCatching {
-                _emails.value = bridge.getEmails(_emailStatusFilter.value, _emailSearch.value)
+                _emails.value = repository.getEmails(_emailStatusFilter.value, _emailSearch.value)
             }
         }
     }
@@ -591,7 +624,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isValidatingEmails.value = true
             runCatching {
-                val status = bridge.validateSingleEmail(email.trim(), checkDns = true)
+                val status = repository.validateSingleEmail(email.trim(), checkDns = true)
                 refreshEmails()
                 refreshDashboard()
                 emitMessage("${email.trim()} -> $status")
@@ -604,7 +637,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isValidatingEmails.value = true
             runCatching {
-                val (checked, mxOk) = bridge.validateEmailsBatch(onlyPending = onlyPending, checkDns = true)
+                val (checked, mxOk) = repository.validateEmailsBatch(onlyPending = onlyPending, checkDns = true)
                 refreshEmails()
                 refreshDashboard()
                 emitMessage("Validated $checked email(s) • $mxOk MX Available.")
@@ -618,7 +651,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isCleaning.value = true
             runCatching {
-                val rep = bridge.getCleaningReport(applyNormalization)
+                val rep = repository.getCleaningReport(applyNormalization)
                 _cleaningReport.value = rep
                 if (applyNormalization) {
                     refreshBusinesses()
@@ -634,8 +667,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isCleaning.value = true
             runCatching {
-                val removed = bridge.deduplicateBusinesses()
-                _cleaningReport.value = bridge.getCleaningReport(false)
+                val removed = repository.removeExactDuplicates()
+                _cleaningReport.value = repository.getCleaningReport(false)
                 refreshBusinesses()
                 refreshDashboard()
                 emitMessage("Removed $removed exact duplicate record(s).")
@@ -644,7 +677,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- Export Center (SAF) ----
+    // ---- Export Center (SAF direct stream) ----
     fun updateExportConfig(transform: (ExportConfigState) -> ExportConfigState) {
         _exportConfig.value = transform(_exportConfig.value)
     }
@@ -654,6 +687,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ext = cfg.format.lowercase()
         val base = when (cfg.scope) {
             "WITH_EMAIL" -> "B2B_Business_Emails"
+            "WITH_PHONE" -> "B2B_Business_Phones"
             "VALIDATED_ONLY" -> "B2B_Validated_Records"
             "SELECTED" -> "B2B_Selected_Records"
             "ALL" -> "B2B_Complete_Records"
@@ -667,22 +701,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _exportConfig.value = cfg.copy(isExporting = true, lastExportMessage = "")
             runCatching {
-                val staging = File(appContext.cacheDir, "export_staging.${cfg.format.lowercase()}")
                 val orderedCols = ALL_TABLE_COLUMNS.map { it.key }.filter { it in cfg.selectedColumns }
-                val info = bridge.generateExport(
-                    stagingPath = staging.absolutePath,
-                    format = cfg.format,
-                    scope = cfg.scope,
-                    selectedColumns = orderedCols,
-                    scopeValue = cfg.scopeValue,
-                    selectedIds = _businesses.value.selectedIds.toList(),
-                    displayFilename = displayFilename
-                )
-                withContext(Dispatchers.IO) {
+                val info = withContext(Dispatchers.IO) {
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
-                        staging.inputStream().use { inp -> inp.copyTo(out) }
+                        repository.exportToStream(
+                            outputStream = out,
+                            format = cfg.format,
+                            scope = cfg.scope,
+                            selectedColumns = orderedCols,
+                            scopeValue = cfg.scopeValue,
+                            selectedIds = _businesses.value.selectedIds.toList(),
+                            displayFilename = displayFilename
+                        )
                     } ?: error("Could not open destination file")
-                    staging.delete()
                 }
                 val msg = "Saved ${info.recordCount} record(s) to $displayFilename (${info.format})."
                 _exportConfig.value = _exportConfig.value.copy(isExporting = false, lastExportMessage = msg)
@@ -702,7 +733,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- History ----
     fun refreshHistory() {
         viewModelScope.launch {
-            runCatching { _history.value = bridge.getHistory() }
+            runCatching { _history.value = repository.getHistoryBundle() }
         }
     }
 
@@ -710,13 +741,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun backupDatabaseToUri(destUri: Uri) {
         viewModelScope.launch {
             runCatching {
-                val temp = File(appContext.cacheDir, "backup_temp.db")
-                bridge.backupDatabase(temp.absolutePath)
                 withContext(Dispatchers.IO) {
                     appContext.contentResolver.openOutputStream(destUri)?.use { out ->
-                        temp.inputStream().use { inp -> inp.copyTo(out) }
+                        repository.backupDatabaseToStream(out)
                     } ?: error("Unable to open backup file")
-                    temp.delete()
                 }
                 emitMessage("SQLite database backed up successfully.")
             }.onFailure { emitMessage("Backup failed: ${it.message}") }
@@ -732,7 +760,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         temp.outputStream().use { out -> inp.copyTo(out) }
                     } ?: error("Unable to read backup file")
                 }
-                bridge.restoreDatabase(temp.absolutePath)
+                repository.restoreDatabaseFromFile(temp)
                 temp.delete()
                 refreshDashboard()
                 refreshBusinesses()
@@ -747,7 +775,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching {
                 CollectionWorker.cancel(appContext)
-                bridge.resetAllData()
+                repository.clearAllData()
                 _businesses.value = BusinessesUiState()
                 _emails.value = EmailValidationBundle()
                 _cleaningReport.value = CleaningReport()

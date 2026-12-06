@@ -107,7 +107,7 @@ fun ExportCenterScreen(
         item {
             SectionHeader(
                 title = "Export Center",
-                subtitle = "Powered by Python OpenPyXL & CSV • Saved via Android Storage Access Framework"
+                subtitle = "Native Kotlin OOXML XLSX, CSV, TXT & JSON • Saved via Android Storage Access Framework"
             )
         }
 

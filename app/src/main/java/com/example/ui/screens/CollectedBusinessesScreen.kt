@@ -82,6 +82,8 @@ fun CollectedBusinessesScreen(
     onDeleteSelected: () -> Unit,
     onDeleteSingle: (Int) -> Unit,
     onExportSelected: () -> Unit,
+    onPrevPage: () -> Unit,
+    onNextPage: () -> Unit,
     onOpenCollector: () -> Unit,
     onCopiedNotice: (String) -> Unit
 ) {
@@ -154,7 +156,7 @@ fun CollectedBusinessesScreen(
                         label = { Text(label) }
                     )
                 }
-                val statuses = listOf("SUCCESS" to "Success", "PARTIAL" to "Partial", "RESTRICTED_SOURCE" to "Restricted", "FAILED" to "Failed")
+                val statuses = listOf("SUCCESS" to "Success", "PARTIAL" to "Partial", "RESTRICTED_OR_UNAVAILABLE" to "Restricted", "FAILED" to "Failed")
                 items(statuses) { (key, label) ->
                     FilterChip(
                         selected = state.statusFilter == key,
@@ -239,8 +241,9 @@ fun CollectedBusinessesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                        val allOnPage = state.records.isNotEmpty() && state.records.all { it.id in state.selectedIds }
                         Checkbox(
-                            checked = state.records.isNotEmpty() && state.selectedIds.size == state.records.size,
+                            checked = allOnPage,
                             onCheckedChange = { onToggleSelectAll() }
                         )
                     }
@@ -279,7 +282,7 @@ fun CollectedBusinessesScreen(
                 HorizontalDivider(color = sem.cardBorder)
 
                 // Virtualized Rows
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     items(state.records, key = { it.id }) { rec ->
                         val isSelected = rec.id in state.selectedIds
                         Row(
@@ -358,6 +361,39 @@ fun CollectedBusinessesScreen(
                             }
                         }
                         HorizontalDivider(color = sem.cardBorder.copy(alpha = 0.5f))
+                    }
+                }
+
+                // Pagination Bar
+                HorizontalDivider(color = sem.cardBorder)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainerHighest)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onPrevPage,
+                        enabled = state.page > 0,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("businesses_prev_page")
+                    ) {
+                        Text("Prev")
+                    }
+                    Text(
+                        text = "Page ${state.page + 1} of ${state.totalPages} (${state.totalCount} total)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                        color = cs.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onNextPage,
+                        enabled = state.page + 1 < state.totalPages,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("businesses_next_page")
+                    ) {
+                        Text("Next")
                     }
                 }
             }

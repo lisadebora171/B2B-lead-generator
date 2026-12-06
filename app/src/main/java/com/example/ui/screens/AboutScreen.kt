@@ -65,7 +65,7 @@ import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutScreen(pythonVersion: String) {
+fun AboutScreen() {
     val cs = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
     val context = LocalContext.current
@@ -144,7 +144,7 @@ fun AboutScreen(pythonVersion: String) {
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusPill("Python $pythonVersion", sem.success, sem.successContainer)
+                        StatusPill("100% Native Kotlin", sem.success, sem.successContainer)
                         StatusPill("Zero-Config", cs.primary, cs.primaryContainer)
                     }
                 }
@@ -237,10 +237,10 @@ fun AboutScreen(pythonVersion: String) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val stack = listOf(
-                        "Kotlin", "Jetpack Compose", "Material 3", "WorkManager",
-                        "Storage Access Framework", "Chaquopy 17", "Python $pythonVersion",
-                        "BeautifulSoup4", "HTTPX", "Pydantic", "OpenPyXL",
-                        "dnspython", "SQLite (WAL)", "DataStore"
+                        "Kotlin", "Jetpack Compose", "Material 3", "MVVM Clean Arch",
+                        "Room SQLite (WAL)", "OkHttp", "Jsoup", "WorkManager",
+                        "Coroutines & Flow", "DataStore", "Storage Access Framework",
+                        "OOXML XLSX", "DNS-over-HTTPS MX"
                     )
                     stack.forEach { tech ->
                         Surface(

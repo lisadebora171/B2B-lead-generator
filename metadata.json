@@ -1,6 +1,6 @@
 {
   "name": "B2B Data Collector Pro",
-  "description": "Standalone Android B2B business data collector powered by an embedded Python engine with zero-configuration local extraction, email MX validation, data cleaning, SQLite persistence, and multi-format export.",
+  "description": "100% native Kotlin Android B2B data collector with OkHttp, Jsoup, Room SQLite, WorkManager, real DNS MX email validation, data cleaning, and styled XLSX/CSV/TXT/JSON export.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

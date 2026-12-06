@@ -198,6 +198,44 @@ fun SettingsScreen(
                         onCheckedChange = { c -> onUpdateSettings { it.copy(strictDuplicateDetection = c) } }
                     )
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto Remove Exact Duplicates", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Automatically clean exact domain/email/phone duplicates when a job finishes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.autoRemoveDuplicates,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(autoRemoveDuplicates = c) } }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Respect robots.txt", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Check website robots.txt disallow rules before crawling internal pages.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.respectRobotsTxt,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(respectRobotsTxt = c) } }
+                    )
+                }
             }
         }
 

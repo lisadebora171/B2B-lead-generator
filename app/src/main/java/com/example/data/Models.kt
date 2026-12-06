@@ -2,15 +2,15 @@ package com.example.data
 
 enum class AppDestination(val route: String, val label: String) {
     DASHBOARD("dashboard", "Dashboard"),
-    COLLECTOR("collector", "Bulk Collector"),
-    EXTRACTION("extraction", "Extraction Center"),
+    COLLECTOR("collector", "Bulk URL Collector"),
+    EXTRACTION("extraction", "Data Extraction"),
     BUSINESSES("businesses", "Collected Businesses"),
     EMAIL_VALIDATION("email_validation", "Email Validation"),
     DATA_CLEANING("data_cleaning", "Data Cleaning"),
     EXPORT("export", "Export Center"),
-    HISTORY("history", "History"),
+    HISTORY("history", "Processing History"),
     SETTINGS("settings", "Settings"),
-    ABOUT("about", "About Developer")
+    ABOUT("about", "About")
 }
 
 enum class ThemeMode(val key: String, val label: String) {
@@ -28,9 +28,11 @@ data class EngineSettings(
     val concurrency: Int = 3,
     val timeoutSec: Int = 15,
     val retryAttempts: Int = 1,
-    val delayMs: Int = 350,
+    val delayMs: Int = 300,
     val autoValidateEmail: Boolean = true,
+    val autoRemoveDuplicates: Boolean = false,
     val strictDuplicateDetection: Boolean = true,
+    val respectRobotsTxt: Boolean = true,
     val defaultExportFormat: String = "XLSX",
     val themeMode: ThemeMode = ThemeMode.DARK
 )
@@ -52,11 +54,17 @@ data class UrlStats(
     val invalid: Int = 0,
     val duplicate: Int = 0,
     val website: Int = 0,
-    val facebook: Int = 0,
-    val linkedin: Int = 0,
+    val facebookPage: Int = 0,
+    val facebookProfile: Int = 0,
+    val linkedinCompany: Int = 0,
+    val linkedinProfile: Int = 0,
     val googleMaps: Int = 0,
+    val directory: Int = 0,
     val other: Int = 0
-)
+) {
+    val facebook: Int get() = facebookPage + facebookProfile
+    val linkedin: Int get() = linkedinCompany + linkedinProfile
+}
 
 data class UrlAnalysisResult(
     val items: List<ClassifiedUrlItem> = emptyList(),
@@ -109,21 +117,24 @@ data class ExportHistoryItem(
 
 data class DashboardSummary(
     val totalBusinesses: Int = 0,
-    val successfulBusinesses: Int = 0,
+    val totalUrlsSubmitted: Int = 0,
+    val successfulUrls: Int = 0,
+    val failedUrls: Int = 0,
     val partialBusinesses: Int = 0,
     val restrictedSources: Int = 0,
     val totalEmails: Int = 0,
     val mxAvailableEmails: Int = 0,
     val totalPhones: Int = 0,
+    val duplicateRecords: Int = 0,
     val avgQualityScore: Int = 0,
     val totalJobs: Int = 0,
     val totalExports: Int = 0,
     val pendingUrls: Int = 0,
     val bySource: Map<String, Int> = emptyMap(),
     val recentJobs: List<ProcessingJob> = emptyList(),
-    val recentLogs: List<ExtractionLogItem> = emptyList(),
-    val dbSizeBytes: Long = 0L,
-    val pythonVersion: String = "3.12"
+    val latestBusinesses: List<BusinessRecord> = emptyList(),
+    val recentExports: List<ExportHistoryItem> = emptyList(),
+    val dbSizeBytes: Long = 0L
 )
 
 data class ExtractionStatusBundle(
@@ -136,6 +147,7 @@ data class ExtractionStatusBundle(
 data class BusinessRecord(
     val id: Int,
     val businessName: String,
+    val companyName: String = "",
     val firstName: String,
     val lastName: String,
     val jobTitle: String,
@@ -165,6 +177,7 @@ data class BusinessRecord(
     val extractionStatus: String,
     val statusMessage: String,
     val qualityScore: Int,
+    val provenanceJson: String = "{}",
     val extractionTimestamp: String
 ) {
     fun valueForColumn(key: String): String {
@@ -206,13 +219,13 @@ val ALL_TABLE_COLUMNS: List<TableColumnDef> = listOf(
     TableColumnDef("business_name", "Business Name", 180),
     TableColumnDef("first_name", "First Name", 115),
     TableColumnDef("last_name", "Last Name", 115),
-    TableColumnDef("job_title", "Job Title", 145),
-    TableColumnDef("business_email", "Business Email", 205),
-    TableColumnDef("phone_number", "Phone Number", 145),
+    TableColumnDef("job_title", "Job Title", 150),
+    TableColumnDef("business_email", "Business Email", 215),
+    TableColumnDef("phone_number", "Phone Number", 150),
     TableColumnDef("website", "Website", 190),
     TableColumnDef("business_category", "Category", 145),
-    TableColumnDef("industry", "Industry", 165),
-    TableColumnDef("full_address", "Full Address", 220, sortable = false),
+    TableColumnDef("industry", "Industry", 170),
+    TableColumnDef("full_address", "Full Address", 230, sortable = false),
     TableColumnDef("city", "City", 115),
     TableColumnDef("state", "State", 100),
     TableColumnDef("country", "Country", 115),
@@ -220,9 +233,9 @@ val ALL_TABLE_COLUMNS: List<TableColumnDef> = listOf(
     TableColumnDef("linkedin_url", "LinkedIn URL", 185, sortable = false),
     TableColumnDef("instagram_url", "Instagram URL", 185, sortable = false),
     TableColumnDef("google_maps_url", "Google Maps URL", 185, sortable = false),
-    TableColumnDef("source_url", "Source URL", 210, sortable = false),
+    TableColumnDef("source_url", "Source URL", 215, sortable = false),
     TableColumnDef("email_status", "Email Status", 130),
-    TableColumnDef("extraction_status", "Status", 145)
+    TableColumnDef("extraction_status", "Status", 165)
 )
 
 data class EmailValidationItem(
@@ -283,7 +296,6 @@ data class HistoryBundle(
 )
 
 data class ExportResultInfo(
-    val filePath: String,
     val format: String,
     val recordCount: Int,
     val columnCount: Int,

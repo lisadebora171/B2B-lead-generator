@@ -24,17 +24,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +54,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -72,7 +74,6 @@ import com.example.ui.theme.MonoFontFamily
 @Composable
 fun DashboardScreen(
     summary: DashboardSummary,
-    engineReady: Boolean,
     queueState: String,
     onNavigate: (AppDestination) -> Unit
 ) {
@@ -124,7 +125,7 @@ fun DashboardScreen(
                                 border = BorderStroke(0.5.dp, Color(0xFF34D399))
                             ) {
                                 Text(
-                                    text = if (engineReady) "PYTHON ${summary.pythonVersion} READY" else "STARTING PYTHON...",
+                                    text = "100% NATIVE KOTLIN",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF6EE7B7),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -151,7 +152,7 @@ fun DashboardScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Standalone on-device Python engine. Collect up to 500 public URLs per job with local SQLite storage & no API keys required.",
+                            text = "Standalone on-device Kotlin engine (OkHttp + Jsoup + Room SQLite). Process up to 500 public URLs per job with zero API keys or servers.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -208,19 +209,50 @@ fun DashboardScreen(
             }
         }
 
-        // KPI Grid (2x2)
+        // All 8 Live Database KPIs (4 rows x 2)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile(
-                        label = "Collected Businesses",
+                        label = "Total Businesses",
                         value = summary.totalBusinesses.toString(),
                         icon = Icons.Filled.Business,
                         accentColor = cs.primary,
                         accentBg = cs.primaryContainer,
-                        subtitle = "${summary.successfulBusinesses} full",
+                        subtitle = "${summary.avgQualityScore}% avg",
                         modifier = Modifier.weight(1f)
                     )
+                    MetricTile(
+                        label = "URLs Submitted",
+                        value = summary.totalUrlsSubmitted.toString(),
+                        icon = Icons.Filled.Link,
+                        accentColor = sem.info,
+                        accentBg = sem.infoContainer,
+                        subtitle = "${summary.totalJobs} jobs",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricTile(
+                        label = "Successfully Processed",
+                        value = summary.successfulUrls.toString(),
+                        icon = Icons.Filled.CheckCircle,
+                        accentColor = sem.success,
+                        accentBg = sem.successContainer,
+                        subtitle = if (summary.partialBusinesses > 0) "${summary.partialBusinesses} partial" else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricTile(
+                        label = "Failed URLs",
+                        value = summary.failedUrls.toString(),
+                        icon = Icons.Filled.ErrorOutline,
+                        accentColor = cs.error,
+                        accentBg = cs.errorContainer,
+                        subtitle = if (summary.restrictedSources > 0) "${summary.restrictedSources} restricted" else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile(
                         label = "Business Emails",
                         value = summary.totalEmails.toString(),
@@ -230,8 +262,6 @@ fun DashboardScreen(
                         subtitle = "${summary.mxAvailableEmails} MX",
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile(
                         label = "Phone Numbers",
                         value = summary.totalPhones.toString(),
@@ -240,12 +270,23 @@ fun DashboardScreen(
                         accentBg = cs.tertiaryContainer,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MetricTile(
-                        label = "Avg Quality Score",
-                        value = "${summary.avgQualityScore}%",
-                        icon = Icons.Filled.Verified,
+                        label = "Duplicate Records",
+                        value = summary.duplicateRecords.toString(),
+                        icon = Icons.Filled.ContentCopy,
                         accentColor = sem.warning,
                         accentBg = sem.warningContainer,
+                        subtitle = if (summary.duplicateRecords > 0) "cleanable" else "clean",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricTile(
+                        label = "Pending URLs",
+                        value = summary.pendingUrls.toString(),
+                        icon = Icons.Filled.HourglassTop,
+                        accentColor = cs.primary,
+                        accentBg = cs.primaryContainer,
                         subtitle = formatByteSize(summary.dbSizeBytes),
                         modifier = Modifier.weight(1f)
                     )
@@ -255,7 +296,7 @@ fun DashboardScreen(
 
         // Quick Tools Carousel
         item {
-            SectionHeader(title = "Quick Tools", subtitle = "Jump directly to any local Python workflow")
+            SectionHeader(title = "Quick Actions", subtitle = "Jump directly to any local workflow")
             Spacer(Modifier.height(10.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
@@ -286,12 +327,12 @@ fun DashboardScreen(
             }
         }
 
-        // Source Breakdown
+        // Processing / Source Overview
         item {
             SectionCard {
                 SectionHeader(
-                    title = "Sources Breakdown",
-                    subtitle = "${summary.totalJobs} job(s) • ${summary.totalExports} export(s)"
+                    title = "Processing Overview",
+                    subtitle = "${summary.totalJobs} job(s) • ${summary.totalExports} export(s) • Room DB ${formatByteSize(summary.dbSizeBytes)}"
                 )
                 Spacer(Modifier.height(12.dp))
                 if (summary.bySource.isEmpty()) {
@@ -334,10 +375,10 @@ fun DashboardScreen(
             }
         }
 
-        // Recent Jobs
+        // Recent Collection Jobs
         item {
             SectionHeader(
-                title = "Recent Jobs",
+                title = "Recent Collection Jobs",
                 trailing = {
                     TextButton(onClick = { onNavigate(AppDestination.HISTORY) }) {
                         Text("View all")
@@ -358,7 +399,7 @@ fun DashboardScreen(
                 }
             }
         } else {
-            items(summary.recentJobs, key = { it.id }) { job ->
+            items(summary.recentJobs, key = { "job-${it.id}" }) { job ->
                 val (fg, bg) = extractionStatusColors(job.status)
                 SectionCard(
                     modifier = Modifier.clickable { onNavigate(AppDestination.EXTRACTION) }
@@ -394,6 +435,98 @@ fun DashboardScreen(
                         color = fg,
                         trackColor = cs.surfaceContainerHighest
                     )
+                }
+            }
+        }
+
+        // Latest Collected Businesses
+        if (summary.latestBusinesses.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Latest Collected Businesses",
+                    trailing = {
+                        TextButton(onClick = { onNavigate(AppDestination.BUSINESSES) }) {
+                            Text("Open table")
+                        }
+                    }
+                )
+            }
+            items(summary.latestBusinesses, key = { "biz-${it.id}" }) { rec ->
+                val (fg, bg) = extractionStatusColors(rec.extractionStatus)
+                SectionCard(
+                    modifier = Modifier.clickable { onNavigate(AppDestination.BUSINESSES) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rec.businessName.ifBlank { rec.sourceUrl },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val detail = buildList {
+                                if (rec.businessEmail.isNotBlank()) add(rec.businessEmail)
+                                if (rec.phoneNumber.isNotBlank()) add(rec.phoneNumber)
+                                if (isEmpty()) add(sourceTypeLabel(rec.sourceType))
+                            }.joinToString(" • ")
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        StatusPill(
+                            text = if (rec.extractionStatus == "RESTRICTED_OR_UNAVAILABLE") "RESTRICTED" else rec.extractionStatus,
+                            color = fg,
+                            backgroundColor = bg
+                        )
+                    }
+                }
+            }
+        }
+
+        // Recent Export History
+        if (summary.recentExports.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Recent Export History",
+                    trailing = {
+                        TextButton(onClick = { onNavigate(AppDestination.EXPORT) }) {
+                            Text("Export Center")
+                        }
+                    }
+                )
+            }
+            items(summary.recentExports, key = { "exp-${it.id}" }) { exp ->
+                SectionCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = exp.filename,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${exp.recordCount} records • ${exp.columnCount} cols • ${formatByteSize(exp.fileSizeBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        StatusPill(text = exp.format, color = cs.primary, backgroundColor = cs.primaryContainer)
+                    }
                 }
             }
         }

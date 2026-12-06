@@ -21,9 +21,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 /**
- * WorkManager CoroutineWorker that drives the persistent SQLite URL queue
- * using concurrent coroutines calling the embedded Python extraction engine.
- * Supports safe pause, resume, stop, retry, and restart recovery.
+ * WorkManager CoroutineWorker driving the persistent Room SQLite URL queue
+ * with concurrent Kotlin coroutines using OkHttp + Jsoup adapters.
+ * Supports safe pause, resume, stop, retry, restart recovery, and robots.txt compliance.
  */
 class CollectionWorker(
     appContext: Context,
@@ -34,17 +34,20 @@ class CollectionWorker(
         val jobId = inputData.getInt(KEY_JOB_ID, -1)
         if (jobId <= 0) return Result.failure()
 
-        val prefs = AppPreferences(applicationContext)
-        val settings = prefs.getSnapshot()
+        val container = (applicationContext as B2BCollectorApp).container
+        val repository = container.repository
+        val settings = container.preferences.getSnapshot()
+
         val concurrency = settings.concurrency.coerceIn(1, 6)
         val timeoutSec = settings.timeoutSec.coerceIn(5, 45)
         val retries = settings.retryAttempts.coerceIn(0, 3)
         val delayMs = settings.delayMs.coerceIn(0, 3000).toLong()
         val autoValidate = settings.autoValidateEmail
+        val respectRobots = settings.respectRobotsTxt
+        val autoRemoveDuplicates = settings.autoRemoveDuplicates
 
-        val bridge = PythonBridge(applicationContext)
-        bridge.ensureInitialized()
-        bridge.setQueueState("RUNNING", jobId)
+        repository.recoverInterruptedJobs()
+        repository.setQueueState("RUNNING", jobId)
 
         runCatching {
             setForeground(createForegroundInfo("Starting B2B extraction job #$jobId...", 0, 100, true))
@@ -55,23 +58,22 @@ class CollectionWorker(
                 val workers = (1..concurrency).map {
                     async(Dispatchers.IO) {
                         while (isActive && !isStopped) {
-                            val state = bridge.getQueueState()
+                            val state = repository.getQueueState()
                             if (state == "PAUSED" || state == "STOPPED") break
 
-                            val (processed, reason) = bridge.processNextUrl(
+                            val (processed, reason) = repository.processNextUrl(
                                 jobId = jobId,
                                 timeoutSec = timeoutSec,
                                 retries = retries,
-                                autoValidateEmail = autoValidate
+                                autoValidateEmail = autoValidate,
+                                respectRobots = respectRobots
                             )
                             if (!processed) {
                                 if (reason == "EMPTY" || reason == "PAUSED" || reason == "STOPPED") {
                                     break
                                 }
                             } else {
-                                // Update foreground notification progress safely
-                                val bundle = runCatching { bridge.getExtractionStatus() }.getOrNull()
-                                val job = bundle?.job
+                                val job = runCatching { repository.getExtractionStatus().job }.getOrNull()
                                 if (job != null && job.totalUrls > 0) {
                                     runCatching {
                                         setForeground(
@@ -92,9 +94,9 @@ class CollectionWorker(
                 workers.awaitAll()
             }
 
-            bridge.finalizeJobIfDone(jobId)
+            repository.finalizeJobIfDone(jobId, autoRemoveDuplicates = autoRemoveDuplicates)
             return Result.success()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             return if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
     }

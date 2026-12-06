@@ -162,7 +162,6 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
     val semantic = LocalSemanticColors.current
 
     val currentDest by vm.currentDestination.collectAsStateWithLifecycle()
-    val engineReady by vm.engineReady.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val dashboard by vm.dashboard.collectAsStateWithLifecycle()
     val rawUrlInput by vm.rawUrlInput.collectAsStateWithLifecycle()
@@ -250,7 +249,7 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    "Python ${dashboard.pythonVersion} • Local SQLite",
+                                    "Native Kotlin • Room SQLite",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -412,7 +411,6 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
                             when (dest) {
                                 AppDestination.DASHBOARD -> DashboardScreen(
                                     summary = dashboard,
-                                    engineReady = engineReady,
                                     queueState = extraction.queueState,
                                     onNavigate = vm::navigateTo
                                 )
@@ -425,6 +423,7 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
                                     isAnalyzing = isAnalyzingUrls,
                                     onRawInputChange = vm::updateRawUrlInput,
                                     onJobNameChange = vm::updateJobNameInput,
+                                    onAddSingleUrl = vm::addSingleUrl,
                                     onAnalyze = { vm.analyzePastedUrls(false) },
                                     onImportUri = vm::importUrlsFromUri,
                                     onRemoveDuplicates = vm::removeDuplicateUrls,
@@ -458,6 +457,8 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
                                     onDeleteSelected = vm::deleteSelectedBusinesses,
                                     onDeleteSingle = vm::deleteSingleBusiness,
                                     onExportSelected = vm::openExportWithSelected,
+                                    onPrevPage = vm::prevBusinessesPage,
+                                    onNextPage = vm::nextBusinessesPage,
                                     onOpenCollector = { vm.navigateTo(AppDestination.COLLECTOR) },
                                     onCopiedNotice = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                                 )
@@ -497,7 +498,7 @@ private fun B2BCollectorAppShell(vm: MainViewModel) {
                                     onRestoreDb = vm::restoreDatabaseFromUri,
                                     onClearAllData = vm::clearAllLocalData
                                 )
-                                AppDestination.ABOUT -> AboutScreen(pythonVersion = dashboard.pythonVersion)
+                                AppDestination.ABOUT -> AboutScreen()
                             }
                         }
                     }

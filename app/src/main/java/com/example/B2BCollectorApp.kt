@@ -3,17 +3,29 @@ package com.example
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.os.Build
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
+import com.example.data.AppPreferences
+import com.example.data.B2BRepository
+import com.example.data.db.AppDatabase
+
+class AppContainer(appContext: Context) {
+    val database: AppDatabase
+        get() = AppDatabase.getInstance(context)
+
+    private val context: Context = appContext.applicationContext
+    val preferences: AppPreferences = AppPreferences(context)
+    val repository: B2BRepository = B2BRepository(context)
+}
 
 class B2BCollectorApp : Application() {
 
+    lateinit var container: AppContainer
+        private set
+
     override fun onCreate() {
         super.onCreate()
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(this))
-        }
+        container = AppContainer(this)
         createNotificationChannel()
     }
 
