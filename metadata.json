@@ -1,0 +1,6 @@
+{
+  "name": "B2B Data Collector Pro",
+  "description": "Standalone Android B2B business data collector powered by an embedded Python engine with zero-configuration local extraction, email MX validation, data cleaning, SQLite persistence, and multi-format export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

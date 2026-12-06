@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">B2B Data Collector Pro</string>
+    <string name="app_subtitle">Standalone Embedded Python Engine</string>
+    <string name="app_version">1.0.0</string>
+    <string name="copyright_notice">© 2026 Bikash Ahammed. All Rights Reserved.</string>
+    <string name="developer_name">Bikash Ahammed</string>
+    <string name="developer_linkedin">https://www.linkedin.com/in/bikash-ahammed-b351b7443/</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_collector">Bulk Collector</string>
+    <string name="nav_extraction">Extraction Center</string>
+    <string name="nav_businesses">Businesses</string>
+    <string name="nav_email_validation">Email Validation</string>
+    <string name="nav_data_cleaning">Data Cleaning</string>
+    <string name="nav_export">Export Center</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_about">About Developer</string>
+    <string name="mx_disclaimer">Note: DNS MX availability confirms a domain accepts mail routing. It does not prove mailbox existence or email deliverability.</string>
+    <string name="zero_config_badge">Zero-Config Local Engine</string>
+    <string name="notification_channel_name">B2B Collection Jobs</string>
+    <string name="notification_channel_desc">Shows live progress while extracting public B2B website data in the background.</string>
+    <string name="value_na">N/A</string>
+    <string name="download_apk_button">Download APK</string>
+    <string name="download_apk_saving">Saving APK…</string>
+</resources>
